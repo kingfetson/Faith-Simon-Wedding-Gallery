@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gallery Admin</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .admin-wrap { max-width: 900px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+    .dropzone {
+      border: 2px dashed var(--accent);
+      border-radius: var(--radius);
+      padding: 2.5rem 1rem;
+      text-align: center;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background 0.2s;
+      background: var(--card);
+    }
+    .dropzone.dragover { background: #f3ece3; }
+    .admin-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 1.2rem 0; align-items: center; }
+    .admin-row input[type="text"] {
+      flex: 1 1 260px; padding: 0.5rem 0.6rem;
+      border: 1px solid #d8d0c6; border-radius: var(--radius);
+      font-family: inherit; font-size: 1rem;
+    }
+    .btn {
+      padding: 0.55rem 1rem; border-radius: var(--radius);
+      border: 1px solid var(--accent); background: var(--accent);
+      color: #fff; cursor: pointer; font-family: inherit; font-size: 0.95rem;
+    }
+    .btn.secondary { background: transparent; color: var(--accent); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .admin-list { display: grid; gap: 10px; margin-top: 1rem; }
+    .admin-item {
+      display: grid; grid-template-columns: 70px 1fr auto auto auto;
+      gap: 8px; align-items: center; background: var(--card);
+      padding: 8px; border-radius: var(--radius); box-shadow: var(--shadow);
+    }
+    .admin-item img { width: 70px; height: 70px; object-fit: cover; border-radius: 4px; background: #eee; }
+    .admin-item input[type="text"] {
+      width: 100%; padding: 0.45rem 0.5rem; border: 1px solid #ddd;
+      border-radius: 4px; font-family: inherit;
+    }
+    .admin-item .arrow { cursor: pointer; border: none; background: transparent; font-size: 1.1rem; color: var(--accent); }
+    .admin-item .remove { cursor: pointer; border: none; background: transparent; color: #b55; font-size: 1.2rem; }
+    .hint { color: var(--muted); font-size: 0.9rem; margin-top: 0.6rem; }
+    .status { margin-top: 1rem; padding: 0.6rem 0.8rem; border-radius: var(--radius); font-size: 0.9rem; }
+    .status.ok { background: #e8f5e9; color: #2e7d32; }
+    .status.warn { background: #fff8e1; color: #8d6e00; }
+    .checklist { margin: 1rem 0; padding-left: 1.2rem; color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="admin-wrap">
+    <header class="site-header" style="padding-top:1rem">
+      <h1>Gallery Admin</h1>
+      <p class="subtitle">Runs locally — generates <code>photos.json</code></p>
+    </header>
+
+    <div id="dropzone" class="dropzone">
+      Drag &amp; drop wedding photos here, or click to choose files
+      <input id="file-input" type="file" accept="image/*" multiple hidden />
+    </div>
+
+    <div class="admin-row">
+      <input id="title-input" type="text" placeholder="Gallery title (e.g. Sarah & Tom — 14 June 2026)" />
+    </div>
+
+    <div class="admin-row">
+      <button id="btn-export" class="btn" disabled>Download photos.json</button>
+      <button id="btn-clear" class="btn secondary" disabled>Clear all</button>
+    </div>
+
+    <div id="status" class="status" hidden></div>
+
+    <ol class="checklist" id="checklist" hidden></ol>
+
+    <div id="list" class="admin-list"></div>
+  </div>
+
+  <script src="js/admin.js"></script>
+</body>
+</html>
