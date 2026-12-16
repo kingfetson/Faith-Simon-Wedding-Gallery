@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wedding Gallery</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <h1 id="gallery-title">Our Wedding</h1>
+    <p class="subtitle">A collection of memories</p>
+  </header>
+
+  <main>
+    <div id="gallery" class="gallery" aria-live="polite"></div>
+    <p id="empty-state" class="empty-state" hidden>
+      No photos yet — check back soon.
+    </p>
+  </main>
+
+  <!-- Lightbox -->
+  <div id="lightbox" class="lightbox" hidden>
+    <button class="lb-close" aria-label="Close">&times;</button>
+    <button class="lb-prev" aria-label="Previous">&#10094;</button>
+    <button class="lb-next" aria-label="Next">&#10095;</button>
+    <figure class="lb-figure">
+      <img id="lb-img" src="" alt="" />
+      <figcaption id="lb-caption"></figcaption>
+    </figure>
+  </div>
+
+  <footer class="site-footer">
+    <p>Made with love</p>
+  </footer>
+
+  <script src="js/gallery.js"></script>
+</body>
+</html>
