@@ -1,17 +1,65 @@
 (function () {
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const loginSection = document.getElementById("login-section");
+  const uploadSection = document.getElementById("upload-section");
+  const emailInput = document.getElementById("email-input");
+  const btnLogin = document.getElementById("btn-login");
+  const loginStatus = document.getElementById("login-status");
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("file-input");
-  const titleInput = document.getElementById("title-input");
-  const listEl = document.getElementById("list");
-  const btnExport = document.getElementById("btn-export");
-  const btnClear = document.getElementById("btn-clear");
-  const statusEl = document.getElementById("status");
-  const checklistEl = document.getElementById("checklist");
+  const uploadStatus = document.getElementById("upload-status");
+  const photoList = document.getElementById("photo-list");
+  const btnLogout = document.getElementById("btn-logout");
 
-  /** @type {{name:string, caption:string, url:string, file:string}[]} */
-  let items = [];
+  // ---------- Auth state ----------
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (session) {
+      loginSection.classList.add("hidden");
+      uploadSection.classList.remove("hidden");
+      loadPhotos();
+    } else {
+      loginSection.classList.remove("hidden");
+      uploadSection.classList.add("hidden");
+    }
+  });
 
-  // Drag & drop
+  // Check existing session
+  supabase.auth.getSession().then(({ data }) => {
+    if (data.session) {
+      loginSection.classList.add("hidden");
+      uploadSection.classList.remove("hidden");
+      loadPhotos();
+    }
+  });
+
+  // ---------- Magic link login ----------
+  btnLogin.addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) return showStatus(loginStatus, "Please enter your email", "err");
+
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: false, // Do not auto-create account; only existing admin can log in
+        emailRedirectTo: window.location.origin + window.location.pathname,
+      },
+    });
+
+    if (error) {
+      showStatus(loginStatus, error.message, "err");
+    } else {
+      showStatus(loginStatus, "Magic link sent, please check your email", "ok");
+    }
+  });
+
+  // ---------- Logout ----------
+  btnLogout.addEventListener("click", async () => {
+    await supabase.auth.signOut();
+    location.reload();
+  });
+
+  // ---------- Upload ----------
   dropzone.addEventListener("click", () => fileInput.click());
   dropzone.addEventListener("dragover", (e) => {
     e.preventDefault();
@@ -25,141 +73,83 @@
   });
   fileInput.addEventListener("change", () => handleFiles(fileInput.files));
 
-  function handleFiles(fileList) {
+  async function handleFiles(fileList) {
     const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
 
-    // Sort alphabetically by filename (001, 002, ...)
-    files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const file of files) {
+      const ext = file.name.split(".").pop();
+      const path = `photos/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
-    files.forEach((file) => {
-      items.push({
-        name: file.name,
+      // 1. Upload to Storage
+      const { error: uploadError } = await supabase.storage
+        .from("wedding-photos")
+        .upload(path, file, { cacheControl: "3600", upsert: false });
+
+      if (uploadError) {
+        showStatus(uploadStatus, `Upload failed: ${uploadError.message}`, "err");
+        continue;
+      }
+
+      // 2. Insert metadata record
+      const { error: dbError } = await supabase.from("photos").insert({
+        file_path: path,
         caption: "",
-        url: URL.createObjectURL(file),
-        file: "photos/" + file.name,
       });
-    });
 
+      if (dbError) {
+        showStatus(uploadStatus, `Record failed: ${dbError.message}`, "err");
+      }
+    }
+
+    showStatus(uploadStatus, "Upload complete", "ok");
     fileInput.value = "";
-    render();
+    loadPhotos();
   }
 
-  function render() {
-    listEl.innerHTML = "";
-    btnExport.disabled = items.length === 0;
-    btnClear.disabled = items.length === 0;
-    checklistEl.hidden = items.length === 0;
+  // ---------- Load and display photo list ----------
+  async function loadPhotos() {
+    const { data, error } = await supabase
+      .from("photos")
+      .select("*")
+      .order("created_at", { ascending: false });
 
-    items.forEach((item, i) => {
+    if (error) {
+      photoList.innerHTML = `<p class="status err">Load failed: ${error.message}</p>`;
+      return;
+    }
+
+    photoList.innerHTML = "";
+    if (!data.length) {
+      photoList.innerHTML = `<p style="color:var(--muted)">No photos yet</p>`;
+      return;
+    }
+
+    for (const photo of data) {
+      const { data: urlData } = supabase.storage
+        .from("wedding-photos")
+        .getPublicUrl(photo.file_path);
+
       const row = document.createElement("div");
-      row.className = "admin-item";
-
-      const thumb = document.createElement("img");
-      thumb.src = item.url;
-      thumb.alt = item.name;
-
-      const cap = document.createElement("input");
-      cap.type = "text";
-      cap.placeholder = "Caption (optional)";
-      cap.value = item.caption;
-      cap.addEventListener("input", () => {
-        item.caption = cap.value;
+      row.className = "photo-row";
+      row.innerHTML = `
+        <img src="${urlData.publicUrl}" alt="">
+        <span class="path">${photo.file_path}</span>
+        <button class="btn btn-danger" data-id="${photo.id}" data-path="${photo.file_path}">Delete</button>
+      `;
+      row.querySelector("button").addEventListener("click", async () => {
+        if (!confirm("Delete this photo?")) return;
+        await supabase.storage.from("wedding-photos").remove([photo.file_path]);
+        await supabase.from("photos").delete().eq("id", photo.id);
+        loadPhotos();
       });
-
-      const up = document.createElement("button");
-      up.className = "arrow";
-      up.textContent = "↑";
-      up.title = "Move up";
-      up.disabled = i === 0;
-      up.addEventListener("click", () => move(i, -1));
-
-      const down = document.createElement("button");
-      down.className = "arrow";
-      down.textContent = "↓";
-      down.title = "Move down";
-      down.disabled = i === items.length - 1;
-      down.addEventListener("click", () => move(i, 1));
-
-      const remove = document.createElement("button");
-      remove.className = "remove";
-      remove.textContent = "×";
-      remove.title = "Remove";
-      remove.addEventListener("click", () => {
-        URL.revokeObjectURL(item.url);
-        items.splice(i, 1);
-        render();
-      });
-
-      row.append(thumb, cap, up, down, remove);
-      listEl.appendChild(row);
-    });
-
-    renderChecklist();
+      photoList.appendChild(row);
+    }
   }
 
-  function move(i, dir) {
-    const j = i + dir;
-    if (j < 0 || j >= items.length) return;
-    [items[i], items[j]] = [items[j], items[i]];
-    render();
-  }
-
-  function renderChecklist() {
-    checklistEl.innerHTML = "";
-    const total = items.length;
-    const lines = [
-      `You have ${total} photo${total === 1 ? "" : "s"}.`,
-      `Place all ${total} image file${total === 1 ? "" : "s"} inside the <code>photos/</code> folder.`,
-      "Filenames must match exactly (case-sensitive).",
-      "Download photos.json and put it at the repo root (next to index.html).",
-      "Commit &amp; push — the live gallery updates automatically.",
-    ];
-    lines.forEach((html) => {
-      const li = document.createElement("li");
-      li.innerHTML = html;
-      checklistEl.appendChild(li);
-    });
-  }
-
-  btnExport.addEventListener("click", () => {
-    const payload = {
-      title: titleInput.value.trim() || "Our Wedding",
-      photos: items.map(({ file, caption }) => ({
-        file,
-        caption: caption.trim(),
-      })),
-    };
-
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "photos.json";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-
-    showStatus(
-      `photos.json downloaded with ${payload.photos.length} photo(s). Now upload the image files to /photos and commit.`,
-      "ok"
-    );
-  });
-
-  btnClear.addEventListener("click", () => {
-    if (!confirm("Clear all photos from the list? (Your files on disk are untouched.)")) return;
-    items.forEach((it) => URL.revokeObjectURL(it.url));
-    items = [];
-    render();
-    statusEl.hidden = true;
-  });
-
-  function showStatus(message, kind) {
-    statusEl.textContent = message;
-    statusEl.className = "status " + (kind || "ok");
-    statusEl.hidden = false;
+  function showStatus(el, msg, kind) {
+    el.textContent = msg;
+    el.className = "status " + kind;
+    el.classList.remove("hidden");
   }
 })();
