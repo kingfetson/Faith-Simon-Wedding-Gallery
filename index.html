@@ -1,74 +1,419 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gallery Admin</title>
-  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Apply saved/OS theme before first paint -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("wg-theme");
+        var prefersDark = window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = saved || (prefersDark ? "dark" : "light");
+      } catch (e) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+
+  <link rel="stylesheet" href="css/style.css" />
   <style>
-    .admin-wrap { max-width: 800px; margin: 0 auto; padding: 2rem 1rem 4rem; }
-    .admin-header { text-align: center; padding: 0 0 1.5rem; }
-    .admin-header h1 { margin: 0; font-size: 1.8rem; font-weight: normal; }
+    /* ---------- Tokens ---------- */
+    :root {
+      --bg: #f7f4ef;
+      --bg-elevated: #ffffff;
+      --ink: #221d19;
+      --ink-soft: #6b6259;
+      --line: #e6dfd5;
+      --accent: #b08968;
+      --accent-strong: #8c6a4e;
+      --accent-ink: #ffffff;
+      --danger: #c62828;
+      --danger-ink: #ffffff;
+      --ok-bg: #e7f5ea;
+      --ok-ink: #1e7b34;
+      --err-bg: #fdecec;
+      --err-ink: #b3261e;
+      --card: rgba(255, 255, 255, 0.72);
+      --card-border: rgba(34, 29, 25, 0.08);
+      --shadow-sm: 0 1px 2px rgba(20, 16, 12, 0.06);
+      --shadow-md: 0 10px 30px rgba(20, 16, 12, 0.10);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --ring: 0 0 0 3px rgba(176, 137, 104, 0.35);
+      --font-serif: "Cormorant Garamond", "Georgia", "Times New Roman", serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                   Helvetica, Arial, sans-serif;
+      color-scheme: light;
+    }
 
+    [data-theme="dark"] {
+      --bg: #14110e;
+      --bg-elevated: #1c1814;
+      --ink: #f3ede6;
+      --ink-soft: #a89f94;
+      --line: #2a241e;
+      --accent: #d2a679;
+      --accent-strong: #e2b98f;
+      --accent-ink: #1a130d;
+      --danger: #ef5350;
+      --danger-ink: #1a0e0e;
+      --ok-bg: #16301f;
+      --ok-ink: #7fe0a0;
+      --err-bg: #331515;
+      --err-ink: #ff9b95;
+      --card: rgba(28, 24, 20, 0.72);
+      --card-border: rgba(243, 237, 230, 0.08);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.55);
+      --ring: 0 0 0 3px rgba(210, 166, 121, 0.35);
+      color-scheme: dark;
+    }
+
+    /* ---------- Base ---------- */
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 600px at 100% -10%,
+          rgba(176, 137, 104, 0.12), transparent 60%),
+        radial-gradient(900px 500px at -10% 110%,
+          rgba(176, 137, 104, 0.10), transparent 55%),
+        var(--bg);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    /* ---------- Layout ---------- */
+    .admin-wrap {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 2.2rem 1.1rem 4rem;
+    }
+
+    .admin-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      color: var(--accent-ink);
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 1.1rem;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+    }
+
+    .admin-header h1 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.5rem;
+      line-height: 1.1;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .subtitle {
+      margin: 0.15rem 0 0;
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+      letter-spacing: 0.02em;
+    }
+
+    /* ---------- Theme toggle ---------- */
+    .theme-toggle {
+      appearance: none;
+      border: 1px solid var(--card-border);
+      background: var(--card);
+      color: var(--ink);
+      width: 42px; height: 42px;
+      border-radius: 12px;
+      display: grid; place-items: center;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.15s ease, background 0.2s ease,
+                  border-color 0.2s ease;
+      flex-shrink: 0;
+    }
+    .theme-toggle:hover { transform: translateY(-1px); }
+    .theme-toggle:active { transform: translateY(0); }
+    .theme-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
+
+    .theme-toggle svg {
+      width: 20px; height: 20px;
+      stroke: currentColor; fill: none;
+      stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .theme-toggle .icon-sun { display: none; }
+    [data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+    [data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+
+    /* ---------- Cards ---------- */
     .login-box, .upload-box {
-      background: var(--card); border-radius: var(--radius);
-      box-shadow: var(--shadow); padding: 1.5rem; margin-bottom: 1.5rem;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 1.6rem;
+      box-shadow: var(--shadow-md);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      margin-bottom: 1.3rem;
+      transition: background 0.3s ease, border-color 0.3s ease;
     }
+
+    /* ---------- Login ---------- */
     .login-box label {
-      display: block; margin-bottom: 0.4rem;
-      font-size: 0.9rem; color: var(--muted);
+      display: block;
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+      margin-bottom: 0.4rem;
+      letter-spacing: 0.02em;
     }
+
     .login-box input[type="email"] {
-      width: 100%; padding: 0.6rem; border: 1px solid #d8d0c6;
-      border-radius: var(--radius); font-family: inherit; font-size: 1rem;
-      margin-bottom: 0.8rem; box-sizing: border-box;
+      width: 100%;
+      padding: 0.7rem 0.85rem;
+      font: inherit;
+      font-size: 0.98rem;
+      color: var(--ink);
+      background: var(--bg-elevated);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      margin-bottom: 0.9rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease,
+                  background 0.3s ease;
     }
-    .hint { color: var(--muted); font-size: 0.85rem; margin-top: 0.8rem; }
-
-    .dropzone {
-      border: 2px dashed var(--accent); border-radius: var(--radius);
-      padding: 2rem 1rem; text-align: center; color: var(--muted);
-      cursor: pointer; transition: background 0.2s;
+    .login-box input[type="email"]::placeholder {
+      color: var(--ink-soft); opacity: 0.7;
     }
-    .dropzone.dragover { background: #f3ece3; }
+    .login-box input[type="email"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: var(--ring);
+    }
 
-    .status { margin-top: 0.8rem; padding: 0.6rem 0.8rem;
-      border-radius: var(--radius); font-size: 0.9rem; }
-    .status.ok { background: #e8f5e9; color: #2e7d32; }
-    .status.err { background: #ffebee; color: #c62828; }
-    .hidden { display: none; }
+    .hint {
+      color: var(--ink-soft);
+      font-size: 0.82rem;
+      margin: 0.9rem 0 0;
+    }
 
+    /* ---------- Buttons ---------- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.62rem 1.05rem;
+      font: inherit;
+      font-size: 0.93rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--accent-ink);
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.12s ease, filter 0.15s ease,
+                  box-shadow 0.15s ease;
+    }
+    .btn:hover { filter: brightness(1.05); transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:focus-visible { outline: none; box-shadow: var(--ring); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .btn.secondary {
+      background: transparent;
+      color: var(--ink);
+      border-color: var(--line);
+    }
+    .btn.secondary:hover {
+      background: var(--bg-elevated);
+      filter: none;
+    }
+
+    /* Red delete button — supports admin.js emitting class="btn btn-danger" */
+    .btn-danger,
+    .btn.danger {
+      background: var(--danger);
+      color: var(--danger-ink);
+      border-color: transparent;
+    }
+    .btn-danger:hover,
+    .btn.danger:hover { filter: brightness(1.05); }
+
+    /* ---------- Status ---------- */
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.85rem;
+      padding: 0.62rem 0.8rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.88rem;
+      animation: fadeIn 0.2s ease;
+    }
+    .status.ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .status.err { background: var(--err-bg); color: var(--err-ink); }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-2px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .hidden { display: none !important; }
+
+    /* ---------- Upload head ---------- */
     .upload-head {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
       margin-bottom: 1rem;
     }
-    .upload-head h2 { margin: 0; font-size: 1.1rem; font-weight: normal; }
+    .upload-head h2 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 1.2rem;
+      font-weight: 600;
+    }
 
+    /* ---------- Dropzone ---------- */
+    .dropzone {
+      border: 1.5px dashed var(--line);
+      border-radius: var(--radius);
+      padding: 2.2rem 1rem;
+      text-align: center;
+      color: var(--ink-soft);
+      cursor: pointer;
+      background:
+        radial-gradient(400px 120px at 50% 0%,
+          rgba(176, 137, 104, 0.08), transparent 70%);
+      transition: border-color 0.2s ease, background 0.2s ease,
+                  transform 0.15s ease;
+      user-select: none;
+    }
+    .dropzone:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(176, 137, 104, 0.12);
+      transform: scale(1.005);
+    }
+    .dropzone:focus-visible { outline: none; box-shadow: var(--ring); }
+
+    /* ---------- Photo list ---------- */
     .photo-row {
-      display: flex; align-items: center; gap: 10px;
-      padding: 8px; background: var(--card); border-radius: var(--radius);
-      margin-bottom: 8px; box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      padding: 0.55rem;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 0.6rem;
+      transition: transform 0.12s ease, box-shadow 0.15s ease,
+                  background 0.3s ease;
     }
-    .photo-row img { width: 60px; height: 60px; object-fit: cover;
-      border-radius: 4px; background: #eee; flex-shrink: 0; }
-    .photo-row .path {
-      flex: 1; min-width: 0;
-      font-size: 0.85rem; color: var(--muted);
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    .photo-row:hover {
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-md);
     }
-    .btn-danger { background: #c62828; border-color: #c62828; }
 
-    @media (max-width: 420px) {
+    .photo-row img {
+      width: 60px; height: 60px;
+      object-fit: cover;
+      border-radius: 8px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+
+    .photo-row .path {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Spinner (used by admin.js while uploading) */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid var(--line);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      display: inline-block;
+      animation: spin 0.7s linear infinite;
+      vertical-align: -3px;
+      margin-right: 0.4rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 480px) {
+      .admin-wrap { padding: 1.4rem 0.8rem 3rem; }
+      .login-box, .upload-box { padding: 1.1rem; }
+      .admin-header h1 { font-size: 1.25rem; }
       .photo-row { flex-wrap: wrap; }
       .photo-row .path { flex-basis: 100%; order: 3; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
     }
   </style>
 </head>
 <body>
   <div class="admin-wrap">
     <header class="admin-header">
-      <h1>Gallery Admin</h1>
-      <p class="subtitle">Sign in to upload photos</p>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">F</div>
+        <div>
+          <h1>Gallery Admin</h1>
+          <p class="subtitle">Sign in to upload photos</p>
+        </div>
+      </div>
+
+      <button id="theme-toggle" class="theme-toggle"
+              type="button" aria-label="Toggle dark mode" title="Toggle theme">
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+        </svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4
+                   M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+        </svg>
+      </button>
     </header>
 
     <!-- Login section -->
@@ -76,10 +421,11 @@
       <label for="email-input">Admin email</label>
       <input id="email-input" type="email" placeholder="you@example.com"
              autocomplete="email" inputmode="email">
-      <button id="btn-login" class="btn">Send magic link</button>
-      <div id="login-status" class="status hidden"></div>
+      <button id="btn-login" class="btn" type="button">Send magic link</button>
+      <div id="login-status" class="status hidden" role="status"></div>
       <p class="hint">
-        After clicking the link in the email, you will be redirected back here and logged in automatically.
+        After clicking the link in the email, you will be redirected back here
+        and logged in automatically.
       </p>
     </div>
 
@@ -87,15 +433,16 @@
     <div id="upload-section" class="hidden">
       <div class="upload-head">
         <h2>Photos</h2>
-        <button id="btn-logout" class="btn secondary">Sign out</button>
+        <button id="btn-logout" class="btn secondary" type="button">Sign out</button>
       </div>
 
       <div class="upload-box">
-        <div id="dropzone" class="dropzone">
+        <div id="dropzone" class="dropzone" tabindex="0" role="button"
+             aria-label="Upload photos">
           Drag photos here, or click to select
         </div>
         <input id="file-input" type="file" accept="image/*" multiple hidden>
-        <div id="upload-status" class="status hidden"></div>
+        <div id="upload-status" class="status hidden" role="status"></div>
       </div>
 
       <div id="photo-list"></div>
@@ -105,5 +452,19 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="js/admin.js"></script>
+
+  <script>
+    // Theme toggle
+    (function () {
+      var btn = document.getElementById("theme-toggle");
+      if (!btn) return;
+      btn.addEventListener("click", function () {
+        var root = document.documentElement;
+        var next = root.dataset.theme === "dark" ? "light" : "dark";
+        root.dataset.theme = next;
+        try { localStorage.setItem("wg-theme", next); } catch (e) {}
+      });
+    })();
+  </script>
 </body>
 </html>
