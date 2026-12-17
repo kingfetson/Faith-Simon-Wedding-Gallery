@@ -18,6 +18,9 @@ body {
   line-height: 1.5;
 }
 
+.btn-danger { background: var(--danger); color: var(--danger-ink); border-color: transparent; }
+.btn-danger:hover { filter: brightness(1.05); }
+
 .site-header {
   text-align: center;
   padding: 3rem 1rem 2rem;
