@@ -1,8 +1,8 @@
 (function () {
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
   const galleryEl = document.getElementById("gallery");
   const emptyEl = document.getElementById("empty-state");
-  const titleEl = document.getElementById("gallery-title");
-
   const lightbox = document.getElementById("lightbox");
   const lbImg = document.getElementById("lb-img");
   const lbCaption = document.getElementById("lb-caption");
@@ -13,42 +13,36 @@
   let photos = [];
   let current = 0;
 
-  fetch("photos.json", { cache: "no-store" })
-    .then((r) => {
-      if (!r.ok) throw new Error("photos.json not found");
-      return r.json();
-    })
-    .then((data) => {
-      if (data.title) titleEl.textContent = data.title;
-      photos = Array.isArray(data.photos) ? data.photos : [];
-      render();
-    })
-    .catch((err) => {
-      console.warn("Gallery load failed:", err);
-      photos = [];
-      render();
-    });
+  async function loadPhotos() {
+    const { data, error } = await supabase
+      .from("photos")
+      .select("*")
+      .order("created_at", { ascending: true });
 
-  function render() {
-    galleryEl.innerHTML = "";
-
-    if (!photos.length) {
+    if (error || !data || !data.length) {
       emptyEl.hidden = false;
       return;
     }
-    emptyEl.hidden = true;
 
+    emptyEl.hidden = true;
+    photos = data.map((p) => {
+      const { data: urlData } = supabase.storage
+        .from("wedding-photos")
+        .getPublicUrl(p.file_path);
+      return { url: urlData.publicUrl, caption: p.caption || "" };
+    });
+
+    render();
+  }
+
+  function render() {
+    galleryEl.innerHTML = "";
     photos.forEach((p, i) => {
       const img = document.createElement("img");
-      img.src = p.file;
+      img.src = p.url;
       img.alt = p.caption || `Wedding photo ${i + 1}`;
       img.loading = "lazy";
-      img.decoding = "async";
       img.addEventListener("click", () => openLightbox(i));
-      img.addEventListener("error", () => {
-        img.style.background = "#ddd";
-        img.alt = "Image not found: " + p.file;
-      });
       galleryEl.appendChild(img);
     });
   }
@@ -68,33 +62,25 @@
   function updateLightbox() {
     const p = photos[current];
     if (!p) return;
-    lbImg.src = p.file;
-    lbImg.alt = p.caption || `Wedding photo ${current + 1}`;
-    lbCaption.textContent = p.caption || "";
-  }
-
-  function next() {
-    current = (current + 1) % photos.length;
-    updateLightbox();
-  }
-
-  function prev() {
-    current = (current - 1 + photos.length) % photos.length;
-    updateLightbox();
+    lbImg.src = p.url;
+    lbCaption.textContent = p.caption;
   }
 
   btnClose.addEventListener("click", closeLightbox);
-  btnNext.addEventListener("click", next);
-  btnPrev.addEventListener("click", prev);
-
-  lightbox.addEventListener("click", (e) => {
-    if (e.target === lightbox) closeLightbox();
+  btnNext.addEventListener("click", () => {
+    current = (current + 1) % photos.length;
+    updateLightbox();
   });
-
+  btnPrev.addEventListener("click", () => {
+    current = (current - 1 + photos.length) % photos.length;
+    updateLightbox();
+  });
   document.addEventListener("keydown", (e) => {
     if (lightbox.hidden) return;
     if (e.key === "Escape") closeLightbox();
-    if (e.key === "ArrowRight") next();
-    if (e.key === "ArrowLeft") prev();
+    if (e.key === "ArrowRight") btnNext.click();
+    if (e.key === "ArrowLeft") btnPrev.click();
   });
+
+  loadPhotos();
 })();
