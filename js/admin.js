@@ -12,24 +12,15 @@
   const photoList = document.getElementById("photo-list");
   const btnLogout = document.getElementById("btn-logout");
 
-  // ---------- Auth state ----------
+  // ---------- Auth state (single source of truth) ----------
   supabase.auth.onAuthStateChange((event, session) => {
     if (session) {
       loginSection.classList.add("hidden");
       uploadSection.classList.remove("hidden");
-      loadPhotos();
+      if (event === "INITIAL_SESSION" || event === "SIGNED_IN") loadPhotos();
     } else {
       loginSection.classList.remove("hidden");
       uploadSection.classList.add("hidden");
-    }
-  });
-
-  // Check existing session
-  supabase.auth.getSession().then(({ data }) => {
-    if (data.session) {
-      loginSection.classList.add("hidden");
-      uploadSection.classList.remove("hidden");
-      loadPhotos();
     }
   });
 
@@ -41,16 +32,13 @@
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        shouldCreateUser: false, // Do not auto-create account; only existing admin can log in
+        shouldCreateUser: false,
         emailRedirectTo: window.location.origin + window.location.pathname,
       },
     });
 
-    if (error) {
-      showStatus(loginStatus, error.message, "err");
-    } else {
-      showStatus(loginStatus, "Magic link sent, please check your email", "ok");
-    }
+    if (error) showStatus(loginStatus, error.message, "err");
+    else showStatus(loginStatus, "Magic link sent, check your email", "ok");
   });
 
   // ---------- Logout ----------
@@ -61,6 +49,8 @@
 
   // ---------- Upload ----------
   dropzone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("click", (e) => e.stopPropagation());
+
   dropzone.addEventListener("dragover", (e) => {
     e.preventDefault();
     dropzone.classList.add("dragover");
@@ -77,37 +67,43 @@
     const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
 
+    let ok = 0, failed = 0;
+
     for (const file of files) {
       const ext = file.name.split(".").pop();
       const path = `photos/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
-      // 1. Upload to Storage
       const { error: uploadError } = await supabase.storage
         .from("wedding-photos")
         .upload(path, file, { cacheControl: "3600", upsert: false });
 
-      if (uploadError) {
-        showStatus(uploadStatus, `Upload failed: ${uploadError.message}`, "err");
-        continue;
-      }
+      if (uploadError) { failed++; console.error(file.name, uploadError); continue; }
 
-      // 2. Insert metadata record
       const { error: dbError } = await supabase.from("photos").insert({
         file_path: path,
         caption: "",
       });
 
       if (dbError) {
-        showStatus(uploadStatus, `Record failed: ${dbError.message}`, "err");
+        await supabase.storage.from("wedding-photos").remove([path]); // rollback orphan
+        failed++;
+        console.error(file.name, dbError);
+        continue;
       }
+      ok++;
     }
 
-    showStatus(uploadStatus, "Upload complete", "ok");
+    if (failed === 0) {
+      showStatus(uploadStatus, `Uploaded ${ok} photo${ok === 1 ? "" : "s"}`, "ok");
+    } else {
+      showStatus(uploadStatus, `Uploaded ${ok}, failed ${failed} — see console`, "err");
+    }
+
     fileInput.value = "";
     loadPhotos();
   }
 
-  // ---------- Load and display photo list ----------
+  // ---------- Load and render photo list ----------
   async function loadPhotos() {
     const { data, error } = await supabase
       .from("photos")
@@ -135,7 +131,7 @@
       row.innerHTML = `
         <img src="${urlData.publicUrl}" alt="">
         <span class="path">${photo.file_path}</span>
-        <button class="btn btn-danger" data-id="${photo.id}" data-path="${photo.file_path}">Delete</button>
+        <button class="btn btn-danger">Delete</button>
       `;
       row.querySelector("button").addEventListener("click", async () => {
         if (!confirm("Delete this photo?")) return;
@@ -149,7 +145,7 @@
 
   function showStatus(el, msg, kind) {
     el.textContent = msg;
-    el.className = "status " + kind;
-    el.classList.remove("hidden");
+    el.classList.remove("ok", "err", "hidden");
+    el.classList.add(kind);
   }
 })();
