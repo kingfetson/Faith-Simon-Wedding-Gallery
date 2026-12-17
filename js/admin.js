@@ -10,9 +10,10 @@
   const fileInput = document.getElementById("file-input");
   const uploadStatus = document.getElementById("upload-status");
   const photoList = document.getElementById("photo-list");
+  const photoCount = document.getElementById("photo-count");
   const btnLogout = document.getElementById("btn-logout");
 
-  // ---------- Auth state (single source of truth) ----------
+  // ---------- Auth state ----------
   supabase.auth.onAuthStateChange((event, session) => {
     if (session) {
       loginSection.classList.add("hidden");
@@ -49,7 +50,6 @@
 
   // ---------- Upload ----------
   dropzone.addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("click", (e) => e.stopPropagation());
 
   dropzone.addEventListener("dragover", (e) => {
     e.preventDefault();
@@ -66,6 +66,10 @@
   async function handleFiles(fileList) {
     const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
+
+    // Spinner while uploading
+    uploadStatus.innerHTML = `<span class="spinner"></span>Uploading…`;
+    uploadStatus.classList.remove("ok", "err", "hidden");
 
     let ok = 0, failed = 0;
 
@@ -85,7 +89,7 @@
       });
 
       if (dbError) {
-        await supabase.storage.from("wedding-photos").remove([path]); // rollback orphan
+        await supabase.storage.from("wedding-photos").remove([path]);
         failed++;
         console.error(file.name, dbError);
         continue;
@@ -111,13 +115,24 @@
       .order("created_at", { ascending: false });
 
     if (error) {
-      photoList.innerHTML = `<p class="status err">Load failed: ${error.message}</p>`;
+      photoList.innerHTML = `<div class="status err">Load failed: ${error.message}</div>`;
+      if (photoCount) photoCount.textContent = "—";
       return;
     }
 
+    if (photoCount) photoCount.textContent = String(data.length);
+
     photoList.innerHTML = "";
     if (!data.length) {
-      photoList.innerHTML = `<p style="color:var(--muted)">No photos yet</p>`;
+      photoList.innerHTML = `
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2"/>
+            <circle cx="9" cy="10" r="2"/>
+            <path d="m21 15-5-5-4 4-3-3-6 6"/>
+          </svg>
+          <p>No photos yet — upload your first one above.</p>
+        </div>`;
       return;
     }
 
@@ -129,9 +144,11 @@
       const row = document.createElement("div");
       row.className = "photo-row";
       row.innerHTML = `
-        <img src="${urlData.publicUrl}" alt="">
-        <span class="path">${photo.file_path}</span>
-        <button class="btn btn-danger">Delete</button>
+        <img class="photo-thumb" src="${urlData.publicUrl}" alt="">
+        <div class="photo-meta">
+          <div class="photo-path">${photo.file_path}</div>
+        </div>
+        <button class="btn danger sm">Delete</button>
       `;
       row.querySelector("button").addEventListener("click", async () => {
         if (!confirm("Delete this photo?")) return;
