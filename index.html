@@ -1,39 +1,78 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wedding Gallery</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gallery Admin</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .admin-wrap { max-width: 800px; margin: 0 auto; padding: 2rem 1rem 4rem; }
+    .login-box, .upload-box {
+      background: var(--card); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 1.5rem; margin-bottom: 1.5rem;
+    }
+    .login-box input[type="email"] {
+      width: 100%; padding: 0.6rem; border: 1px solid #d8d0c6;
+      border-radius: var(--radius); font-family: inherit; font-size: 1rem;
+      margin-bottom: 0.8rem; box-sizing: border-box;
+    }
+    .dropzone {
+      border: 2px dashed var(--accent); border-radius: var(--radius);
+      padding: 2rem 1rem; text-align: center; color: var(--muted);
+      cursor: pointer; transition: background 0.2s;
+    }
+    .dropzone.dragover { background: #f3ece3; }
+    .status { margin-top: 0.8rem; padding: 0.6rem 0.8rem;
+      border-radius: var(--radius); font-size: 0.9rem; }
+    .status.ok { background: #e8f5e9; color: #2e7d32; }
+    .status.err { background: #ffebee; color: #c62828; }
+    .hidden { display: none; }
+    .photo-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px; background: var(--card); border-radius: var(--radius);
+      margin-bottom: 8px; box-shadow: var(--shadow);
+    }
+    .photo-row img { width: 60px; height: 60px; object-fit: cover;
+      border-radius: 4px; background: #eee; }
+    .photo-row .path { flex: 1; font-size: 0.85rem; color: var(--muted);
+      word-break: break-all; }
+    .btn-danger { background: #c62828; border-color: #c62828; }
+  </style>
 </head>
 <body>
-  <header class="site-header">
-    <h1 id="gallery-title">Our Wedding</h1>
-    <p class="subtitle">A collection of memories</p>
-  </header>
+  <div class="admin-wrap">
+    <header class="site-header" style="padding-top:1rem">
+      <h1>Gallery Admin</h1>
+      <p class="subtitle">Sign in to upload photos</p>
+    </header>
 
-  <main>
-    <div id="gallery" class="gallery" aria-live="polite"></div>
-    <p id="empty-state" class="empty-state" hidden>
-      No photos yet — check back soon.
-    </p>
-  </main>
+    <!-- Login section -->
+    <div id="login-section" class="login-box">
+      <input id="email-input" type="email" placeholder="Your admin email">
+      <button id="btn-login" class="btn">Send magic link</button>
+      <div id="login-status" class="status hidden"></div>
+      <p class="hint" style="color:var(--muted);font-size:0.85rem;margin-top:0.8rem">
+        After clicking the link in the email, you will be redirected back here and logged in automatically.
+      </p>
+    </div>
 
-  <!-- Lightbox -->
-  <div id="lightbox" class="lightbox" hidden>
-    <button class="lb-close" aria-label="Close">&times;</button>
-    <button class="lb-prev" aria-label="Previous">&#10094;</button>
-    <button class="lb-next" aria-label="Next">&#10095;</button>
-    <figure class="lb-figure">
-      <img id="lb-img" src="" alt="" />
-      <figcaption id="lb-caption"></figcaption>
-    </figure>
+    <!-- Upload section (shown after login) -->
+    <div id="upload-section" class="hidden">
+      <div class="upload-box">
+        <div id="dropzone" class="dropzone">
+          Drag photos here, or click to select
+          <input id="file-input" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div id="upload-status" class="status hidden"></div>
+      </div>
+      <div id="photo-list"></div>
+      <button id="btn-logout" class="btn secondary" style="margin-top:1rem">Sign out</button>
+    </div>
   </div>
 
-  <footer class="site-footer">
-    <p>Made with love</p>
-  </footer>
-
-  <script src="js/gallery.js"></script>
+  <!-- Supabase JS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="js/admin.js"></script>
 </body>
 </html>
