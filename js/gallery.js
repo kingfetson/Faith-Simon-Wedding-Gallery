@@ -6,20 +6,44 @@
   const lightbox = document.getElementById("lightbox");
   const lbImg = document.getElementById("lb-img");
   const lbCaption = document.getElementById("lb-caption");
+
+  // Guard against a wrong/missing index.html
+  if (!galleryEl || !emptyEl || !lightbox || !lbImg || !lbCaption) {
+    console.error("gallery.js: required elements missing from index.html");
+    return;
+  }
+
   const btnClose = lightbox.querySelector(".lb-close");
   const btnPrev = lightbox.querySelector(".lb-prev");
   const btnNext = lightbox.querySelector(".lb-next");
 
+  if (!btnClose || !btnPrev || !btnNext) {
+    console.error("gallery.js: lightbox buttons missing");
+    return;
+  }
+
+  const defaultEmptyText = emptyEl.textContent;
   let photos = [];
   let current = 0;
 
   async function loadPhotos() {
+    emptyEl.textContent = "Loading…";
+    emptyEl.hidden = false;
+
     const { data, error } = await supabase
       .from("photos")
       .select("*")
       .order("created_at", { ascending: true });
 
-    if (error || !data || !data.length) {
+    if (error) {
+      console.error("Gallery query failed:", error.message);
+      emptyEl.textContent = "Couldn't load photos — please try again later.";
+      emptyEl.hidden = false;
+      return;
+    }
+
+    if (!data || !data.length) {
+      emptyEl.textContent = defaultEmptyText;
       emptyEl.hidden = false;
       return;
     }
@@ -42,7 +66,9 @@
       img.src = p.url;
       img.alt = p.caption || `Wedding photo ${i + 1}`;
       img.loading = "lazy";
+      img.decoding = "async";
       img.addEventListener("click", () => openLightbox(i));
+      img.addEventListener("error", () => { img.style.display = "none"; });
       galleryEl.appendChild(img);
     });
   }
@@ -75,6 +101,7 @@
     current = (current - 1 + photos.length) % photos.length;
     updateLightbox();
   });
+
   document.addEventListener("keydown", (e) => {
     if (lightbox.hidden) return;
     if (e.key === "Escape") closeLightbox();
