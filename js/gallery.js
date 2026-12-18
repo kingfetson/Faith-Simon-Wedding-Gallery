@@ -89,7 +89,8 @@
     const p = photos[current];
     if (!p) return;
     lbImg.src = p.url;
-    lbCaption.textContent = p.caption;
+    lbImg.alt = p.caption || `Wedding photo ${current + 1}`;
+    lbCaption.textContent = p.caption || "";
   }
 
   btnClose.addEventListener("click", closeLightbox);
