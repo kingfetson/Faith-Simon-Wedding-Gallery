@@ -13,6 +13,11 @@
   const photoCount = document.getElementById("photo-count");
   const btnLogout = document.getElementById("btn-logout");
 
+  // ---------- Compression config ----------
+  const COMPRESS_MAX_WIDTH = 1920;   // px on long edge
+  const COMPRESS_QUALITY = 0.82;     // JPEG quality (0–1)
+  const COMPRESS_MAX_KB = 600;       // target max size per photo
+
   // ---------- Auth state ----------
   supabase.auth.onAuthStateChange((event, session) => {
     if (session) {
@@ -48,7 +53,7 @@
     location.reload();
   });
 
-  // ---------- Upload ----------
+  // ---------- Upload dropzone ----------
   dropzone.addEventListener("click", () => fileInput.click());
 
   dropzone.addEventListener("dragover", (e) => {
@@ -63,37 +68,109 @@
   });
   fileInput.addEventListener("change", () => handleFiles(fileInput.files));
 
+  // ---------- Image compression (Canvas API) ----------
+  async function compressImage(file) {
+    // Skip non-images and tiny files
+    if (!file.type.startsWith("image/")) return file;
+    if (file.size <= COMPRESS_MAX_KB * 1024) return file;
+
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch (e) {
+      console.warn("Could not decode image, uploading original:", file.name, e);
+      return file;
+    }
+
+    const scale = Math.min(1, COMPRESS_MAX_WIDTH / Math.max(bitmap.width, bitmap.height));
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0, w, h);
+
+    // Encode as JPEG; keep PNG if the source has transparency
+    const isPng = file.type === "image/png";
+    const mime = isPng ? "image/png" : "image/jpeg";
+    let quality = COMPRESS_QUALITY;
+
+    let blob = await canvasToBlob(canvas, mime, quality);
+
+    // If still too big, lower quality until under target
+    while (mime === "image/jpeg" && blob.size > COMPRESS_MAX_KB * 1024 && quality > 0.4) {
+      quality -= 0.1;
+      blob = await canvasToBlob(canvas, mime, quality);
+    }
+
+    // If it's still bigger than original, just use the original
+    if (blob.size >= file.size) return file;
+
+    const ext = isPng ? "png" : "jpg";
+    const base = file.name.replace(/\.[^.]+$/, "");
+    return new File([blob], `${base}.${ext}`, { type: mime });
+  }
+
+  function canvasToBlob(canvas, mime, quality) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (!blob) return reject(new Error("canvas.toBlob failed"));
+        resolve(blob);
+      }, mime, quality);
+    });
+  }
+
+  // ---------- Handle upload ----------
   async function handleFiles(fileList) {
     const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
 
     // Spinner while uploading
-    uploadStatus.innerHTML = `<span class="spinner"></span>Uploading…`;
+    uploadStatus.innerHTML = `<span class="spinner"></span>Compressing & uploading…`;
     uploadStatus.classList.remove("ok", "err", "hidden");
 
-    let ok = 0, failed = 0;
+    let ok = 0;
+    let failed = 0;
 
-    for (const file of files) {
+    for (const originalFile of files) {
+      // Compress first
+      let file = originalFile;
+      try {
+        file = await compressImage(originalFile);
+      } catch (e) {
+        console.warn("Compression failed, uploading original:", originalFile.name, e);
+      }
+
       const ext = file.name.split(".").pop();
       const path = `photos/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
+      // 1) Upload to Storage
       const { error: uploadError } = await supabase.storage
         .from("wedding-photos")
         .upload(path, file, { cacheControl: "3600", upsert: false });
 
-      if (uploadError) { failed++; console.error(file.name, uploadError); continue; }
+      if (uploadError) {
+        failed++;
+        console.error(originalFile.name, uploadError);
+        continue;
+      }
 
+      // 2) Insert metadata
       const { error: dbError } = await supabase.from("photos").insert({
         file_path: path,
         caption: "",
       });
 
       if (dbError) {
+        // Roll back the orphaned file
         await supabase.storage.from("wedding-photos").remove([path]);
         failed++;
-        console.error(file.name, dbError);
+        console.error(originalFile.name, dbError);
         continue;
       }
+
       ok++;
     }
 
@@ -123,6 +200,7 @@
     if (photoCount) photoCount.textContent = String(data.length);
 
     photoList.innerHTML = "";
+
     if (!data.length) {
       photoList.innerHTML = `
         <div class="empty-state">
@@ -150,16 +228,19 @@
         </div>
         <button class="btn danger sm">Delete</button>
       `;
+
       row.querySelector("button").addEventListener("click", async () => {
         if (!confirm("Delete this photo?")) return;
         await supabase.storage.from("wedding-photos").remove([photo.file_path]);
         await supabase.from("photos").delete().eq("id", photo.id);
         loadPhotos();
       });
+
       photoList.appendChild(row);
     }
   }
 
+  // ---------- Helpers ----------
   function showStatus(el, msg, kind) {
     el.textContent = msg;
     el.classList.remove("ok", "err", "hidden");
